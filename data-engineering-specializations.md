@@ -121,3 +121,44 @@
 | **Tool literacy:** Know alternatives well enough to compare trade-offs and recommend stacks | | |
 
 **Career shape:** Broad field — specialize in one or more areas, stay conversant in all; depth grows with experience, focus, and upskilling.
+
+---
+
+## Data Engineer's Ecosystem (Components)
+
+> Infrastructure, tools, frameworks, and processes that move data from sources to analytics-ready stores and users.
+
+| Pillar | What you architect / run |
+|---|---|
+| **Extract** | Data from disparate sources |
+| **Pipelines** | Transform, integrate, store — full source → destination journey |
+| **Repositories** | Where collated and processed data lives |
+| **Automation** | Workflows and data flow between systems (optimize + repeat) |
+| **Applications** | Software built along the DE workflow |
+
+### Data by structure
+
+| Type | Definition | Examples |
+|---|---|---|
+| **Structured** | Rigid schema; rows and columns | Databases, spreadsheets |
+| **Semi-structured** | Some consistent fields + parts that aren’t tabular | Email (to/from structured; body unstructured) |
+| **Unstructured** | Qualitative; won’t fit rows/columns | Images, video, text/PDFs, social content |
+
+**Structure → stack:** Data type shapes which repositories fit and which tools query or process it. **Sources:** Relational/non-relational DBs, APIs, web services, streams, social platforms, sensors; many file formats.
+
+### Repositories: OLTP vs OLAP
+
+| Kind | Acronym (full name) | Optimized for | Typical forms · Examples |
+|---|---|---|---|
+| **Transactional** | **OLTP** — Online Transaction Processing | High-volume day-to-day operations | Usually relational (can be NoSQL) · banking, ATM, airline bookings |
+| **Analytical** | **OLAP** — Online Analytical Processing | Complex analytics | Warehouses, data marts, lakes, big-data stores (SQL & NoSQL) |
+
+**Choose repo by:** Type, format, sources, and **context of use** (not one-size-fits-all).
+
+| Building block | Role |
+|---|---|
+| **Data integration** | Process, cleanse, integrate collated data; **unified view** — one interface to query and manipulate |
+| **Data pipelines** | Tools + processes for source → destination; integrate via **ETL** or **ELT** |
+| **Languages** | Query (SQL), programming (e.g. Python for data apps), shell/script (repetitive ops) |
+| **BI & reporting** | Connect sources → visual dashboards (real-time or scheduled); low-code for analysts — **engineers enable and manage** |
+| **Automation** | Tools/frameworks across analytics stages — part of the DE ecosystem |
