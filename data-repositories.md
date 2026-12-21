@@ -184,6 +184,51 @@ ETL               →  one process *within* data integration
 
 ---
 
+## Designing a data store
+
+Design choices: **data type**, **volume**, **intended use**, **storage**, and **privacy / security / governance**. A good design keeps the system **scalable** under heavy load. Build privacy and governance in from the start — adding them later leads to a **patchwork**.
+
+### By data type
+
+- **Relational (RDBMS):** structured data with a fixed schema, in tables.
+- **Non-relational (NoSQL):** semi- and unstructured, schema-less. Pick the type by data shape and query needs (see the NoSQL table above).
+  - **Document** — weak for complex search and multi-operation transactions.
+  - **Graph** — weak for high-volume transactions and large analytics queries.
+
+### By volume
+
+- **Data lake:** raw data in native format, at scale, with no schema needed upfront.
+- **Big data store:** high volume, high velocity, mixed types, and distributed processing for fast analytics. Files are split across nodes; each node computes on its own data in parallel.
+
+### By intended use
+
+| | **Transactional (OLTP)** | **Analytical (OLAP)** |
+|---|---|---|
+| **Needs** | High-speed read, write, and update | Complex queries over large historical data |
+| **Response** | Fast writes at high volume | Fast answers to complex queries |
+
+- Also plan for transaction count, update frequency, operation types, response time, and backup/recovery.
+- **Schema design, indexing, and partitioning** drive performance based on how the data is used.
+- **Scalability** = handling growth in data, workloads, and users.
+- **Normalization** organizes data to save space, ease maintenance, and speed access. It suits transactional systems. For analytics it can slow queries, so denormalize (see `data-platform-layers.md`).
+
+### Storage
+
+| Factor | Meaning |
+|---|---|
+| **Performance** | **Throughput** (read/write rate) and **latency** (time to reach a location) |
+| **Availability** | Data is reachable when needed; no downtime |
+| **Integrity** | Protected from corruption, loss, and outside attack |
+| **Recoverability** | Recover from failures and natural disasters |
+
+### Privacy, security, and governance
+
+- **Regulations** such as **GDPR**, **CCPA**, and **HIPAA** limit who can own, use, and manage personal and sensitive data.
+- Use a **layered** security approach: access control, multizone encryption, data management, and monitoring.
+- Control data flow, and apply several protection techniques.
+
+---
+
 ## At a glance
 
 ```text
