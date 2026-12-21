@@ -46,7 +46,7 @@
 | Role | Focus / Job | Key deliverables · Tools | Hospital example |
 |---|---|---|---|
 | **Data Warehouse Engineer** | Design, build, maintain warehouses (now also data lakes) for BI/reporting; ETL pipelines | ETL pipelines, transformations · Kafka, Spark, cloud DW | ETL from EHR + lab systems → structured patient data for analytics |
-| **Data Architect** | Overall architecture: warehouse + big data + analytics; integration, governance, security, scalability | Schemas, indexing, partitioning, HA/DR design · ERD tools, MySQL, MongoDB, cloud platforms | Scalable store for millions of records; fast search of history/prescriptions |
+| **Data Architect** | Overall architecture: warehouse + big data + analytics; integration, governance, security, scalability | Schemas, indexing, partitioning, **HA/DR** (High Availability / Disaster Recovery) design · **ERD** (Entity-Relationship Diagram) tools, MySQL, MongoDB, cloud platforms | Scalable store for millions of records; fast search of history/prescriptions |
 | **Data Manager** | Data governance & strategy; quality, compliance, access policies; data literacy | Policies, standards, compliance frameworks · Governance platforms | Enforce healthcare regulations; access + quality, with researchers/clinicians |
 | **Database Administrator (DBA)** | Run databases reliably: security, availability, performance | Backups, patches, monitoring, encryption, audit logs · SQL, DB monitoring | Keep EHR running; backups, fix bottlenecks, disaster recovery, protect patient data |
 
@@ -138,13 +138,47 @@
 
 ### Data by structure
 
-| Type | Definition | Examples |
-|---|---|---|
-| **Structured** | Rigid schema; rows and columns | Databases, spreadsheets |
-| **Semi-structured** | Some consistent fields + parts that aren’t tabular | Email (to/from structured; body unstructured) |
-| **Unstructured** | Qualitative; won’t fit rows/columns | Images, video, text/PDFs, social content |
+> **Data:** unorganized information, processed to be meaningful — facts, observations, perceptions, numbers, characters, symbols, images.
 
-**Structure → stack:** Data type shapes which repositories fit and which tools query or process it. **Sources:** Relational/non-relational DBs, APIs, web services, streams, social platforms, sensors; many file formats.
+| Type | Traits | Common sources | Store / analyze |
+|---|---|---|---|
+| **Structured** | Defined schema/model; tabular rows & columns; objective facts & numbers | SQL DBs, **OLTP** (transaction systems), Excel/Sheets, online forms, **GPS** (Global Positioning System) / **RFID** (Radio Frequency Identification), network & web server logs | Relational/SQL databases; standard analysis methods & tools |
+| **Semi-structured** | Organizational hints but no fixed schema; tags, elements, **metadata** for grouping/hierarchy — not plain row-column tables | Email, XML & markup, **JSON**, binaries, TCP/IP packets, zip files, merged data from multiple sources | Hierarchical tags/attributes (XML, JSON widely used to store & exchange) |
+| **Unstructured** | No easy structure; no fixed format, sequence, or rules — not mainstream relational rows/columns; diverse BI/analytics uses | Web pages, social feeds, images (JPEG, GIF, PNG), audio/video, PDFs & Office docs (e.g. Word, PowerPoint), media logs, surveys | Files/documents (manual analysis) or **NoSQL** with built-in analysis tooling |
+
+**Summary:** Structured → DB-ready, standard tooling · Semi-structured → partial order via meta tags · Unstructured → outside conventional tabular relational layout.
+
+**Structure → stack:** Data type shapes which repositories fit and which tools query or process it. **Sources (breadth):** Relational/non-relational DBs, APIs, web services, streams, social platforms, sensors; many file formats.
+
+### Standard file formats
+
+> Structure, benefits, and limits drive format choice for data and performance.
+
+| Format | Structure | Strengths / typical use |
+|---|---|---|
+| **Delimited text** | One line = one **record**; fields split by a **delimiter** (comma, tab, colon, pipe, space, …); first row often = column headers with per-column types (date, string, int, …) | Simple schema; any field length; nearly universal app support; delimiters bound values in file/stream data |
+| **CSV** — Comma-Separated Values | Comma delimiter | Most common delimited export/import |
+| **TSV** — Tab-Separated Values | Tab delimiter | Use when text contains commas (tabs rare in prose) |
+| **XLSX** — Microsoft Excel Open XML Spreadsheet | XML-based **workbook** → worksheets of rows × columns → **cells** | Open format; interoperable; full Excel features; standard XLSX does not carry macro malware |
+| **XML** — Extensible Markup Language | Encoded markup; self-describing custom tags (not HTML’s fixed tag set) | Human- and machine-readable; internet transfer; platform- and language-neutral sharing |
+| **PDF** — Portable Document Format | Fixed presentation layout (Adobe) | Same look on any OS/device; legal/finance docs; forms |
+| **JSON** — JavaScript Object Notation | Text structured data; language-independent | Web/API exchange; browser-friendly; common API & web service response format |
+
+### Common data sources
+
+> Sources are highly dynamic and diverse — ops systems, files, APIs, the web, and live streams.
+
+| Source | Summary | Examples / tooling |
+|---|---|---|
+| **Relational databases** | Internal apps (transactions, HR, workflows) use structured stores; DBs & warehouses are analytics inputs | SQL Server, Oracle, MySQL, DB2 · regional retail sales, CRM projections |
+| **External datasets** | Public releases (e.g. gov demographic/economic) or commercial feeds (POS, finance, weather) | Usually flat files, spreadsheets, or XML |
+| **Flat files** | Plain text; one record per line; delimited fields map to a **single table** | CSV; commas, semicolons, or tabs as delimiters |
+| **Spreadsheets** | Tabular like flat files but **multiple worksheets** (each can map to a table); rich formats, formulas | Excel (.XLS/.XLSX), Google Sheets, Apple Numbers, LibreOffice |
+| **XML datasets** | Values in tags; supports **hierarchical** structure (not only one flat table) | Online surveys, bank statements |
+| **APIs & web services** | **API** — Application Programming Interface; request in, data out for apps or users | Payloads: plain text, XML, HTML, JSON, media · social APIs (sentiment), stock/history APIs, zip→city validation, DB-backed APIs |
+| **Web scraping** | Screen scraping / web harvesting — extract page data by rules (text, contacts, media, products, …) | Price compare, leads, forums, ML datasets · BeautifulSoup, Scrapy, Pandas, Selenium |
+| **Data streams** | Continuous, often **timestamped** and **geo-tagged** flows | IoT, GPS, apps, web, social · trading tickers, retail demand, surveillance, sentiment, sensors, click streams, flight ops · Kafka, Spark Streaming, Storm |
+| **RSS feeds** | **RSS** — Really Simple Syndication; ongoing updates from news/forums | Feed reader converts RSS text into a stream of fresh items |
 
 ### Repositories: OLTP vs OLAP
 
@@ -158,7 +192,57 @@
 | Building block | Role |
 |---|---|
 | **Data integration** | Process, cleanse, integrate collated data; **unified view** — one interface to query and manipulate |
-| **Data pipelines** | Tools + processes for source → destination; integrate via **ETL** or **ELT** |
+| **Data pipelines** | Tools + processes for source → destination; integrate via **ETL** (Extract, Transform, Load) or **ELT** (Extract, Load, Transform) |
 | **Languages** | Query (SQL), programming (e.g. Python for data apps), shell/script (repetitive ops) |
 | **BI & reporting** | Connect sources → visual dashboards (real-time or scheduled); low-code for analysts — **engineers enable and manage** |
 | **Automation** | Tools/frameworks across analytics stages — part of the DE ecosystem |
+
+---
+
+## Languages for Data Professionals
+
+> Aim for at least one strong language in each category: **query**, **programming**, **shell/scripting**.
+
+| Category | Purpose | Examples |
+|---|---|---|
+| **Query** | Access and manipulate data in databases | **SQL** — Structured Query Language (+ SQL-like dialects on some NoSQL stores) |
+| **Programming** | Applications, control flow, analytics / ML | Python, R, Java |
+| **Shell & scripting** | Repeatable, time-consuming ops work | Unix/Linux shell scripts, **PowerShell** |
+
+| Language | Role & notes |
+|---|---|
+| **SQL** | Insert/update/delete; create DBs, tables, views; stored procedures. Portable, English-like keywords (`SELECT`, `INSERT`, …), fast on large sets, interpreted for quick trials; vendor extensions exist |
+| **Python** | Open-source, readable, large community; NumPy/Pandas for heavy data; libs — Pandas (clean/analyze), NumPy/SciPy (stats), BeautifulSoup/Scrapy (scrape), Matplotlib/Seaborn (viz), OpenCV (images); multi-paradigm |
+| **R** | Stats, viz, ML; ggplot2/Plotly; structured & unstructured data; reports and interactive apps; extensible; pairs with Python |
+| **Java** | OO, platform-independent; common base for Hadoop, Hive, Spark; import/export, cleaning, stats, viz; strong for speed-critical pipelines |
+| **Unix/Linux shell** | Plain-text command sequences — files, batches, backups, log checks, installs |
+| **PowerShell** | Cross-platform Microsoft automation; JSON/CSV/XML, REST, Office; object pipelines (filter, sort, group); GUIs, charts, dashboards |
+
+---
+
+## Metadata & Metadata Management
+
+> **Metadata** — data that describes other data (DBs, warehouses, BI, lakes, platforms).
+
+### Types of metadata
+
+| Type | Focus | Examples |
+|---|---|---|
+| **Technical** | Structures and physical layout | Table/column names, types, row/column counts; enterprise **data catalog** (DBs, columns, which tables hold them); relational **system catalog** tables |
+| **Process** | Runtime behavior of systems (DW, ERP, CRM, …) | Job start/end, disk use, source→target moves, concurrent users — troubleshoot and optimize |
+| **Business** | Meaning for discovery & analysis | How data is collected, what it measures, relationships to other datasets; documents the warehouse/BI environment |
+
+### Managing metadata
+
+**Goal:** Policies and processes so data is **accessible**, **integrated** from many sources, and **shared** appropriately across the org.
+
+**Data catalog:** User-friendly (often web) index of key attributes (e.g. `CustomerName`, `ProductType`) — central to **data governance** and system inventory.
+
+**Why it matters:** Better **discovery**, repeatability, and governance; easier access.
+
+| Concept | Value |
+|---|---|
+| **Data lineage** | Track origin, transforms, and movement — find root cause of bad data |
+| **Data governance** | **Availability**, usability, **consistency**, **integrity**, **security**; clear ownership of quality; responsible use everywhere |
+
+**Tools (examples):** IBM InfoSphere Information Server, IBM Watson Knowledge Catalog · Alation Data Catalog · Informatica Enterprise Data Catalog · Microsoft Azure Data Catalog · Oracle Enterprise Metadata Management (OEMM), Oracle Warehouse Builder · Talend Data Fabric · CA Erwin Data Modeler · SAP Information Steward · SAS Data Integration Server · Adaptive Metadata Manager · Unifi Data Catalog · data.world
