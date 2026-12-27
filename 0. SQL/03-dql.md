@@ -1,0 +1,313 @@
+## Table of Contents
+
+- [Statement shape](#statement-shape)
+- [SELECT and DISTINCT](#select-and-distinct)
+- [WHERE — comparisons and logic](#where-comparisons-and-logic)
+- [Pattern match: LIKE and ILIKE](#pattern-match-like-and-ilike)
+- [IN and lists](#in-and-lists)
+- [ORDER BY and LIMIT](#order-by-and-limit)
+- [Aggregates](#aggregates)
+- [GROUP BY and HAVING](#group-by-and-having)
+- [CASE and conditionals](#case-and-conditionals)
+- [NULL handling](#null-handling)
+- [Date and time](#date-and-time)
+- [Set operations: UNION vs UNION ALL](#set-operations-union-vs-union-all)
+- [Sampling and row filters (warehouses)](#sampling-and-row-filters-warehouses)
+- [Pitfalls](#pitfalls)
+
+# DQL — querying and analysis SQL
+
+Reference for **SELECT**-heavy work: profiling sources, validating loads, and ad hoc analysis. Examples use **PostgreSQL**; `ILIKE` and `DISTINCT ON` are Postgres-specific—use `LOWER(col) LIKE` or window dedupe elsewhere.
+
+**See also:** [joins](04-joins.md), [subqueries & CTEs](05-subqueries.md), [window functions](06-window-functions.md).
+
+---
+
+## Statement shape
+
+```sql
+SELECT col1, col2                    -- projection
+FROM   schema.table AS t               -- source
+WHERE  col1 IS NOT NULL              -- row filter (before GROUP BY)
+GROUP BY col1                          -- aggregation groups
+HAVING COUNT(*) > 1                    -- filter on aggregates
+ORDER BY col2 DESC                     -- sort
+LIMIT 100 OFFSET 0;                    -- page (OFFSET costly at scale)
+```
+
+Reading clauses top-to-bottom matches execution intent: filter rows early, aggregate groups, then sort and cap—`HAVING` is for group-level gates only.
+
+---
+
+## SELECT and DISTINCT
+
+```sql
+SELECT order_id, customer_id, amount
+FROM staging.orders
+WHERE order_ts >= CURRENT_DATE - INTERVAL '7 days';
+```
+
+A time-bounded slice is the default first probe on any fact table—validates freshness and row counts before deeper QA.
+
+```sql
+SELECT DISTINCT customer_id FROM staging.orders;           -- unique customers with orders
+SELECT COUNT(DISTINCT customer_id) FROM staging.orders;    -- count unique
+```
+
+`DISTINCT` lists keys; `COUNT(DISTINCT)` summarizes cardinality for dashboards and data profiling.
+
+```sql
+-- PostgreSQL: keep one row per key without a subquery
+SELECT DISTINCT ON (customer_id)
+  customer_id, email, updated_at
+FROM staging.customers
+ORDER BY customer_id, updated_at DESC;
+```
+
+`DISTINCT ON` picks the winning row per key via `ORDER BY`—handy for “latest record per entity” without a window.
+
+---
+
+## WHERE — comparisons and logic
+
+```sql
+SELECT * FROM staging.orders
+WHERE amount > 100
+  AND status IN ('paid', 'shipped')
+  AND order_ts BETWEEN DATE '2026-01-01' AND DATE '2026-01-31';
+```
+
+Combining range, set, and comparison filters mirrors how analysts slice cohorts and reporting windows.
+
+```sql
+SELECT * FROM staging.events
+WHERE (event_type = 'purchase' OR event_type = 'refund')
+  AND NOT (user_id IS NULL);
+```
+
+Parentheses control precedence so OR branches do not accidentally broaden AND logic.
+
+```sql
+-- Three-valued logic: NULL fails most predicates
+SELECT * FROM staging.customers WHERE email IS NULL;         -- unknown emails
+SELECT * FROM staging.customers WHERE email IS NOT NULL;
+```
+
+Explicit `IS NULL` / `IS NOT NULL` avoids the trap that `= NULL` never matches—critical for quality checks.
+
+---
+
+## Pattern match: LIKE and ILIKE
+
+```sql
+SELECT * FROM staging.customers WHERE email LIKE '%@corp.com';
+SELECT * FROM staging.customers WHERE phone LIKE '415-%';    -- prefix
+SELECT * FROM staging.skus WHERE sku LIKE 'AB__12';         -- _ = one char
+```
+
+`%` and `_` encode suffix, prefix, and fixed-width patterns for light string validation without regex.
+
+```sql
+-- PostgreSQL: case-insensitive
+SELECT * FROM staging.customers WHERE email ILIKE '%GMAIL%';
+```
+
+`ILIKE` skips manual `LOWER()` when hunting inconsistent casing in user-entered fields.
+
+Escape wildcards when matching literals: `LIKE '%100\%%' ESCAPE '\'`.
+
+---
+
+## IN and lists
+
+```sql
+SELECT * FROM staging.orders
+WHERE region IN ('US', 'CA', 'MX');
+```
+
+`IN` is readable shorthand for a small discrete allowlist—common for region or status filters.
+
+```sql
+-- NULL in IN list: still unknown semantics
+WHERE status IN ('open', NULL);  -- does not match NULL status rows
+```
+
+A NULL member in the list does not mean “match NULL status”—use `IS NULL` separately or prefer `EXISTS`.
+
+---
+
+## ORDER BY and LIMIT
+
+```sql
+SELECT order_id, amount
+FROM staging.orders
+ORDER BY amount DESC, order_id ASC
+LIMIT 50;
+```
+
+Top-N by metric with a tie-breaker column gives stable, inspectable samples for spot checks.
+
+```sql
+-- Stable paging: tie-break with unique key
+SELECT * FROM staging.events
+ORDER BY event_ts DESC, event_id DESC
+LIMIT 1000 OFFSET 2000;  -- prefer keyset paging in production APIs
+```
+
+Offset paging is fine for small pages; deep offsets scan skipped rows—keyset paging scales better on large facts.
+
+---
+
+## Aggregates
+
+```sql
+SELECT
+  DATE_TRUNC('month', order_ts) AS month,
+  COUNT(*) AS orders,
+  SUM(amount) AS revenue,
+  AVG(amount) AS avg_order,
+  MIN(amount),
+  MAX(amount),
+  STDDEV_POP(amount) AS spread
+FROM staging.orders
+GROUP BY 1;
+```
+
+Monthly rollups with spread (stddev) show whether averages hide outliers—useful before trusting a single KPI.
+
+```sql
+-- Percentile (PostgreSQL)
+SELECT
+  region,
+  PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount) AS median_amount
+FROM staging.orders
+GROUP BY region;
+```
+
+Median by region resists skew from a few huge orders better than mean alone.
+
+---
+
+## GROUP BY and HAVING
+
+```sql
+SELECT customer_id, COUNT(*) AS order_count, SUM(amount) AS spend
+FROM staging.orders
+GROUP BY customer_id
+HAVING SUM(amount) > 5000;           -- filter groups, not rows
+```
+
+`HAVING` keeps only heavy spenders after aggregation—WHERE cannot filter on `SUM(amount)` before grouping.
+
+All non-aggregated SELECT columns must appear in `GROUP BY` (or be functionally dependent in engines that allow it).
+
+---
+
+## CASE and conditionals
+
+```sql
+SELECT
+  order_id,
+  CASE
+    WHEN amount >= 1000 THEN 'high'
+    WHEN amount >= 100  THEN 'medium'
+    ELSE 'low'
+END AS value_tier
+FROM staging.orders;
+```
+
+Bucketed labels turn continuous amounts into segments for reporting without a separate lookup table.
+
+```sql
+-- Pivot-style conditional aggregate
+SELECT
+  DATE_TRUNC('week', order_ts) AS week,
+  SUM(CASE WHEN channel = 'web' THEN amount ELSE 0 END) AS web_revenue,
+  SUM(CASE WHEN channel = 'app' THEN amount ELSE 0 END) AS app_revenue
+FROM staging.orders
+GROUP BY 1;
+```
+
+Conditional sums build a simple pivot: one row per week with channel columns side by side.
+
+---
+
+## NULL handling
+
+```sql
+SELECT COALESCE(phone, backup_phone, 'unknown') AS phone_display FROM staging.customers;
+SELECT NULLIF(TRIM(email), '') AS email_clean FROM staging.customers;  -- '' -> NULL
+```
+
+`COALESCE` chains fallbacks for display; `NULLIF` normalizes empty strings to NULL so counts and joins behave consistently.
+
+```sql
+SELECT COUNT(*) AS rows, COUNT(email) AS rows_with_email  -- COUNT(col) ignores NULLs
+FROM staging.customers;
+```
+
+Comparing `COUNT(*)` to `COUNT(email)` quickly measures completeness of a column.
+
+---
+
+## Date and time
+
+```sql
+SELECT
+  order_ts AT TIME ZONE 'UTC' AT TIME ZONE 'America/Los_Angeles' AS local_ts,
+  DATE_TRUNC('day', order_ts) AS order_day,
+  EXTRACT(DOW FROM order_ts) AS day_of_week
+FROM staging.orders;
+```
+
+Convert once in SQL for local reporting while keeping storage in UTC; truncation aligns events to reporting grains.
+
+Store **UTC** in `TIMESTAMPTZ`; convert for reporting in the query or BI layer.
+
+---
+
+## Set operations: UNION vs UNION ALL
+
+```sql
+-- UNION removes duplicate rows (sort/hash cost)
+SELECT customer_id FROM staging.orders_2024
+UNION
+SELECT customer_id FROM staging.orders_2025;
+```
+
+`UNION` dedupes across years when you need the set of customers who ordered in either period.
+
+```sql
+-- UNION ALL keeps duplicates—preferred for stack-and-keep loads
+SELECT * FROM staging.events_mobile
+UNION ALL
+SELECT * FROM staging.events_web;
+```
+
+`UNION ALL` stacks homogenous feeds without dedupe cost—typical when sources are disjoint by design.
+
+`INTERSECT` / `EXCEPT` are useful for reconciliation checks between two snapshots.
+
+---
+
+## Sampling and row filters (warehouses)
+
+```sql
+-- Snowflake
+SELECT * FROM analytics.fact_events SAMPLE (1);  -- ~1% sample
+
+-- PostgreSQL
+SELECT * FROM staging.events TABLESAMPLE SYSTEM (1);
+```
+
+Table sampling approximates distribution on huge tables when full scans are too expensive for exploratory SQL.
+
+**Snowflake `QUALIFY`** filters on window results without a subquery wrapper—see [window-functions](06-window-functions.md).
+
+---
+
+## Pitfalls
+
+- **`SELECT *` in production views** breaks when columns are added—name columns explicitly in curated layers.
+- **`HAVING` without need:** prefer `WHERE` on raw rows when possible (cheaper).
+- **`OFFSET` pagination** on huge tables—use keyset (`WHERE id > :cursor`).
