@@ -4,14 +4,14 @@ Reference table for eight core data engineering tools and platforms in this repo
 
 | Topic | Latest Version (2026) | Popularity Rank (2026) | Category | Who Uses It |
 | --- | --- | --- | --- | --- |
-| Apache Airflow | 3.4.1 (Dec 2026) | 1 | Workflow orchestration | Data Engineer |
-| Apache Spark | 4.3.0 (Oct 2026) | 2 | Distributed processing & streaming | Data Engineer<br>Data Scientist |
-| Snowflake | Server 10.44 (Dec 2026) | 3 | Cloud data warehouse | Data Engineer<br>Data Analyst<br>BI Developer |
-| Databricks | Runtime 19 / Spark 4.3.0 (Jul 2026 GA) | 4 | Lakehouse platform (managed Spark) | Data Engineer<br>Data Scientist |
-| Data warehousing | N/A (architecture / practice) | 5 | Data warehousing & analytics architecture | Data Engineer<br>Data Analyst<br>Data Scientist<br>BI Developer |
+| Apache Airflow | 3.4.1 (Dec 2026) | 1 | Workflow orchestration | **Data Engineer** |
+| Apache Spark | 4.3.0 (Oct 2026) | 2 | Distributed processing & streaming | **Data Engineer**<br>Data Scientist |
+| Snowflake | Server 10.44 (Dec 2026) | 3 | Cloud data warehouse | **Data Engineer**<br>Data Analyst<br>BI Developer |
+| Databricks | Runtime 19 / Spark 4.3.0 (Jul 2026 GA) | 4 | Lakehouse platform (managed Spark) | **Data Engineer**<br>Data Scientist |
+| Data warehousing | N/A (architecture / practice) | 5 | Data warehousing & analytics architecture | **Data Engineer**<br>Data Analyst<br>Data Scientist<br>BI Developer |
 | BI | N/A (multi-vendor category) | 6 | Analytics visualization & self-service BI | BI Developer<br>Data Analyst |
-| Hadoop | 3.5.0 (Apr 2026) | 7 | Distributed storage & batch processing | Data Engineer |
-| Hive | 4.2.1 (Aug 2026) | 8 | SQL engine & metastore (Hadoop ecosystem) | Data Engineer |
+| Hadoop | 3.5.0 (Apr 2026) | 7 | Distributed storage & batch processing | **Data Engineer** |
+| Hive | 4.2.1 (Aug 2026) | 8 | SQL engine & metastore (Hadoop ecosystem) | **Data Engineer** |
 
 **Popularity rank** (1–8) orders these topics by how widely they appear in production data engineering stacks in 2025–2026 surveys: orchestration and distributed processing lead (Airflow, Spark), followed by major cloud analytics platforms (Snowflake, Databricks), established warehousing and BI practice, then legacy Hadoop ecosystem components (Hadoop, Hive).
 
