@@ -9,6 +9,7 @@
 - [Stats and maintenance (PostgreSQL)](#stats-and-maintenance-postgresql)
 - [Warehouse-specific levers](#warehouse-specific-levers)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Performance tuning
 
@@ -163,3 +164,29 @@ Run after heavy DML so planners see current row counts and dead tuple bloat is r
 - **`SELECT *` in production paths** scans extra columns in columnar stores.
 - **Correlated subqueries** in SELECT list on large facts—rewrite to join or window.
 - **Tuning without measurement**—always capture before/after plan or job metrics.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. Walk through how you’d debug a slow incremental model query.**  
+**Answer:** `EXPLAIN (ANALYZE, BUFFERS)`, check seq vs index scan, row estimates vs actual, filters on partition keys, join order/cardinality, stale stats (`ANALYZE`), missing selective predicate pushdown.
+
+**2. What is predicate pushdown and a common failure mode?**  
+**Answer:** Filter applied as early as possible (partition prune, index scan). Failure: filter on wrapped column (`DATE(ts)`), OR across partitions, or join before filter bloating rows.
+
+**3. Why is `SELECT *` expensive in columnar warehouses?**  
+**Answer:** Scans all columns’ micro-partitions/bytes—wide rows multiply cost. Select only needed columns in marts and BI.
+
+**4. Keyset vs offset pagination at scale?**  
+**Answer:** Keyset uses indexed cursor; `OFFSET N` skips N rows physically—cost grows with page depth.
+
+### Trick questions
+
+**1. “Seq scan is always bad—we added indexes until it index-scanned.”**  
+**Answer:** Seq scans are correct when most of table is read or table is tiny; wrong index can be slower. Read costs and row counts, not scan type alone.
+
+**2. “Making the CTE `MATERIALIZED` fixed performance.”**  
+**Answer:** Materialize can help or hurt—spills work to disk, blocks pushdown. PostgreSQL 12+ inlining changed behavior; always measure both plans.

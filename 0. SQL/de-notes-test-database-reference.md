@@ -14,6 +14,8 @@ PostgreSQL practice environment created by [`local-setup.sql`](local-setup.sql).
 
 ## Schemas
 
+A **schema** is a namespace inside one database: it groups tables, views, and related objects under a name you qualify in SQL (`staging.orders`). In this project, **raw** keeps ingested data as landed, **staging** holds cleaned shapes for ETL and practice queries, **analytics** holds curated reporting tables (dims, facts, rollups), and **public** is PostgreSQL’s default schema (used here for small demo tables). Layered schemas make it obvious which medallion stage an object belongs to and let you grant permissions per layer. They do not isolate CPU, memory, or disk—everything shares one database—and heavy or casual cross-schema joins can get expensive if you treat layers as interchangeable.
+
 | Schema | Role in this repo |
 |--------|-------------------|
 | **raw** | Landing zone: append-friendly event and order copies before typing/dedupe (`01-ddl.md`, `05-subqueries.md`, `06-window-functions.md`, `11-stored-procedures.md`). Batch-slice **views** filter `raw.events`. |

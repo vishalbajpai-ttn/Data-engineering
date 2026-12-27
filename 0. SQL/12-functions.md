@@ -8,6 +8,7 @@
 - [Window-related helpers](#window-related-helpers)
 - [Warehouse UDFs (caution)](#warehouse-udfs-caution)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Functions (scalar and table)
 
@@ -145,3 +146,29 @@ Snowflake Python/SQL UDFs and BigQuery JS UDFs add **cold start and cost**—use
 - **UDFs in predicates** on billions of rows—push logic into set-based SQL when possible.
 - **Volatility:** marking functions `IMMUTABLE` incorrectly can corrupt query results.
 - **Portability:** custom functions block engine migrations—document dependencies.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. `IMMUTABLE` vs `STABLE` vs `VOLATILE` in PostgreSQL functions—why care?**  
+**Answer:** Planner can inline/cache `IMMUTABLE` (pure, same output for same input). Wrong label → stale results or unsafe optimizations. `VOLATILE` default for functions that touch data or time.
+
+**2. When should DE logic stay set-based SQL instead of a UDF?**  
+**Answer:** Large fact scans: UDF per row prevents vectorization, adds invocation cost. Use SQL expressions, `CASE`, joins, or warehouse-native builtins.
+
+**3. What’s a table-valued function use case?**  
+**Answer:** Parameterized lookup sets (e.g. pass region, return config rows) composable in `FROM`—alternative to temp tables for small parameterized slices.
+
+**4. Why are warehouse Python/JS UDFs risky at scale?**  
+**Answer:** Cold start, per-row overhead, harder to debug cost—reserve for transforms impossible in SQL; measure bytes processed.
+
+### Trick questions
+
+**1. “We marked our `now()` wrapper IMMUTABLE for performance.”**  
+**Answer:** Incorrect volatility—results change over time; can corrupt indexes or cached plans. Use `STABLE` or don’t wrap `now()` in immutables.
+
+**2. “`REGEXP_REPLACE` in the WHERE clause on 1B rows is fine—we have an index.”**  
+**Answer:** Function on column generally defeats index unless expression index matches exactly—expect full scan unless partitioned/filtered heavily.

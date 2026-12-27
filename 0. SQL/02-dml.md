@@ -8,6 +8,7 @@
 - [Incremental replace pattern](#incremental-replace-pattern)
 - [TRUNCATE (fast empty, not logged row-by-row)](#truncate-fast-empty-not-logged-row-by-row)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # DML — data manipulation
 
@@ -169,3 +170,29 @@ TRUNCATE is the fast reset for scratch buffers between load attempts; use CASCAD
 - **`UPDATE`/`DELETE` without `WHERE`** in automation scripts—use guard predicates or row limits in ad hoc tools.
 - **Upsert race conditions:** unique constraint must match conflict keys used in `ON CONFLICT`.
 - **MERGE semantics** differ by engine (matched-only updates, error on multiple matches).
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. How do you make a daily aggregate job idempotent?**  
+**Answer:** Key the mart by business date. Inside one transaction: `DELETE` (or truncate partition) for that date, then `INSERT` the recomputed rows—or use `MERGE`/`ON CONFLICT` with a unique key on `revenue_date`. Same input run twice yields the same table state.
+
+**2. `ON CONFLICT` vs `MERGE`—when do you pick each?**  
+**Answer:** PostgreSQL pipelines often use `INSERT … ON CONFLICT` for single-table upserts on a declared unique key. `MERGE` (Snowflake/SQL Server/BigQuery) fits multi-action rules (matched update, not matched insert, optional delete) in one statement. Match keys must align with real uniqueness or you get silent duplicates or errors.
+
+**3. Why might a pipeline use `TRUNCATE` + load instead of `DELETE`?**  
+**Answer:** On large scratch tables, `TRUNCATE` drops all rows with minimal row-level logging (engine-dependent). Use only when you mean to empty the whole table or partition, not for selective deletes.
+
+**4. What risks come with wide `UPDATE` in place on a fact table?**  
+**Answer:** Long row locks, WAL/undo bloat, autovacuum pressure, and MV/index churn. Prefer incremental models, partition swaps, or `INSERT` new version + mark old inactive for big corrections.
+
+### Trick questions
+
+**1. “`ON CONFLICT DO NOTHING` fixed duplicates, so our fact table is correct.”**  
+**Answer:** You silently dropped rows—counts drift. You need metrics on rejected rows, quarantine tables, or `DO UPDATE` with a conflict resolution policy.
+
+**2. “We `TRUNCATE staging` between loads, so we don’t need transactions.”**  
+**Answer:** Truncate is destructive and may commit DDL implicitly. Downstream may still read mid-load unless you load to a shadow table and swap, or use a transaction around delete+insert for published marts.

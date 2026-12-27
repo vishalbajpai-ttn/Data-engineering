@@ -8,6 +8,7 @@
 - [Warehouse clustering (not classic B-tree)](#warehouse-clustering-not-classic-b-tree)
 - [Analyze after large loads](#analyze-after-large-loads)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Indexes
 
@@ -121,3 +122,29 @@ Fresh statistics keep the optimizer from choosing seq scans when selective index
 - **Indexing every column** slows inserts and vacuum/maintenance.
 - **Functions on columns** in predicates (`WHERE DATE(ts) = ...`) may skip plain indexes—use expression indexes or filter on ranges.
 - **Redundant indexes**—`(a)` and `(a,b)` may overlap; audit periodically.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. When do indexes help a data pipeline on PostgreSQL?**  
+**Answer:** Serving lookups (job queues with `SKIP LOCKED`, incremental `WHERE updated_at > watermark`), FK validation, and selective probes—not full-table analytics scans. Load-heavy staging often defers indexes until after bulk insert.
+
+**2. Why use GIN on `JSONB`?**  
+**Answer:** Speed containment/path queries (`payload @> '{"event_type":"purchase"}'`). Choose `jsonb_ops` vs `jsonb_path_ops` based on query patterns (more operators vs smaller index).
+
+**3. Partial index example in DE workloads?**  
+**Answer:** `CREATE INDEX … ON orders (order_ts) WHERE status = 'open'`—indexes only hot subset, smaller and cheaper for open-order dashboards.
+
+**4. Index vs partition vs cluster in a warehouse?**  
+**Answer:** Warehouses lean on partition pruning and clustering/micro-partition sorting; classic B-tree on every column is rare. OLTP Postgres serving layer still needs thoughtful B-trees.
+
+### Trick questions
+
+**1. “We indexed `DATE(event_ts)` so nightly jobs are fast.”**  
+**Answer:** Expression indexes help only if the predicate matches exactly. Range on `event_ts >= :start AND event_ts < :end` often uses a plain index on `event_ts` better than wrapping in `DATE()`.
+
+**2. “More indexes always mean faster queries.”**  
+**Answer:** Each index slows inserts/updates/vacuum and uses disk. Audit unused indexes; composite index column order matters for composite predicates.

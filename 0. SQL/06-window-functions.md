@@ -9,6 +9,7 @@
 - [QUALIFY (Snowflake, BigQuery)](#qualify-snowflake-bigquery)
 - [Frame clauses](#frame-clauses)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Window functions
 
@@ -195,3 +196,29 @@ Mixing **default frame** with `ORDER BY` in aggregates uses `RANGE UNBOUNDED PRE
 - **Duplicate `ORDER BY` keys** make `ROW_NUMBER` non-deterministic—add a unique tie-breaker (`order_id`).
 - **Window after DISTINCT** may not do what you expect—dedupe in a CTE first.
 - **Huge partitions** (e.g. `PARTITION BY country` on billions of rows)—combine with filters or pre-aggregate.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. How do you dedupe raw events with SQL windows?**  
+**Answer:** `ROW_NUMBER() OVER (PARTITION BY business_key ORDER BY ingested_at DESC) AS rn` then filter `rn = 1`, or PostgreSQL `DISTINCT ON (key) … ORDER BY key, ingested_at DESC`. Tie-break with a unique column so results are deterministic.
+
+**2. `ROW_NUMBER` vs `RANK` vs `DENSE_RANK`—when does it matter in pipelines?**  
+**Answer:** `ROW_NUMBER`: exactly one winner per partition (dedupe, pick latest). `RANK`/`DENSE_RANK`: ties get same rank—use for leaderboard/reporting, not unique row selection.
+
+**3. What does `LAG`/`LEAD` enable without self-joins?**  
+**Answer:** Session gaps, event sequences, time-between-events, comparing to previous row in partition—common for funnel and SLA metrics.
+
+**4. What is the default window frame for `ORDER BY` in aggregates?**  
+**Answer:** In SQL standard, ordered window aggregates often use `RANGE UNBOUNDED PRECEDING` to current row—running sums behave differently than `ROWS` frames. Know your engine; test edge rows.
+
+### Trick questions
+
+**1. “`ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY event_ts)` always picks the latest event.”**  
+**Answer:** Only if `ORDER BY` is unique—ties get arbitrary row numbers. Add `event_id` as tie-breaker.
+
+**2. “We can `DISTINCT` after a window to clean up duplicates.”**  
+**Answer:** Windows run on the input rowset; deduping after may still leave multiple rows per key if different non-partition columns differ. Dedupe on the grain you need in a CTE first.

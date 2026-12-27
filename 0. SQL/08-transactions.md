@@ -7,6 +7,7 @@
 - [Idempotent job pattern](#idempotent-job-pattern)
 - [DDL and transactions](#ddl-and-transactions)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Transactions
 
@@ -141,3 +142,29 @@ In PostgreSQL, most **DDL commits** the current transaction. Treat schema change
 - **Long transactions** bloat WAL/undo and block vacuum—batch work outside one giant txn when possible.
 - **Deadlocks:** access tables in a consistent order; retry on `40P01` in apps.
 - **Autocommit surprises** in SQL clients—explicit `BEGIN` for multi-statement loads.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. How do transactions support idempotent daily loads?**  
+**Answer:** `BEGIN; DELETE FROM mart WHERE day = :d; INSERT … SELECT … WHERE day = :d; COMMIT;` Readers see all-or-nothing for that publish. Retry after failure doesn’t double-count.
+
+**2. What does `SELECT … FOR UPDATE` do in an inventory/job queue pattern?**  
+**Answer:** Locks selected rows so another worker can’t claim them. Pair with `SKIP LOCKED` for concurrent consumers without blocking on each other’s locks.
+
+**3. Why are long-running ETL transactions risky on Postgres?**  
+**Answer:** They hold back xmin, block vacuum, inflate bloat/WAL, and increase deadlock risk. Batch commits or stage then swap.
+
+**4. How does DDL interact with transactions in PostgreSQL?**  
+**Answer:** Most DDL commits the surrounding transaction (implicit commit). Don’t mix schema deploy and data load in one logical “transaction” without planning.
+
+### Trick questions
+
+**1. “We wrapped 50M row INSERT in one transaction for atomicity.”**  
+**Answer:** Atomicity is good, but one huge txn can fill disk and block maintenance. Often stage uncommitted to temp, then short transaction for metadata swap or partition exchange.
+
+**2. “Read committed means no dirty reads, so our dashboard never sees partial loads.”**  
+**Answer:** Readers can still see committed intermediate states between transactions. For a single coherent snapshot you need one transaction boundaries for publish or versioned tables.

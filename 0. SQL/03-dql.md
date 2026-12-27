@@ -14,6 +14,7 @@
 - [Set operations: UNION vs UNION ALL](#set-operations-union-vs-union-all)
 - [Sampling and row filters (warehouses)](#sampling-and-row-filters-warehouses)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # DQL — querying and analysis SQL
 
@@ -311,3 +312,29 @@ Table sampling approximates distribution on huge tables when full scans are too 
 - **`SELECT *` in production views** breaks when columns are added—name columns explicitly in curated layers.
 - **`HAVING` without need:** prefer `WHERE` on raw rows when possible (cheaper).
 - **`OFFSET` pagination** on huge tables—use keyset (`WHERE id > :cursor`).
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. `WHERE` vs `HAVING`—where do you filter in aggregate pipelines?**  
+**Answer:** `WHERE` drops rows before aggregation (cheaper). `HAVING` filters groups after `GROUP BY`. Put time windows and partition keys in `WHERE`; use `HAVING` only for conditions on aggregates (e.g. `SUM(amount) > 1000`).
+
+**2. Why do DE jobs prefer `UNION ALL` over `UNION`?**  
+**Answer:** `UNION` dedupes with a sort/hash pass—expensive at scale. `UNION ALL` stacks disjoint feeds (e.g. `events_mobile` + `events_web`) when you know sources don’t overlap or dedupe happens later.
+
+**3. How do NULLs affect `COUNT(*)`, `COUNT(col)`, and `AVG(col)`?**  
+**Answer:** `COUNT(*)` counts rows including NULLs. `COUNT(col)` ignores NULL `col`. `AVG` ignores NULL inputs—can hide missing data; use `COUNT` of non-nulls in QA.
+
+**4. How do you paginate event exports without killing the warehouse?**  
+**Answer:** Keyset pagination on indexed `(event_ts, event_id)` with `WHERE (event_ts, event_id) > (:ts, :id)`—not `OFFSET` on billions of rows.
+
+### Trick questions
+
+**1. “`SELECT COUNT(DISTINCT user_id)` equals unique users this month.”**  
+**Answer:** Only if `user_id` is never NULL and one row per user per grain. Shared accounts, bots, NULLs, and multiple rows per user break the story—define grain explicitly.
+
+**2. “`WHERE status IN ('open', NULL)` finds open and unknown.”**  
+**Answer:** `IN` never matches NULL; unknown status needs `status IS NULL OR status = 'open'`.

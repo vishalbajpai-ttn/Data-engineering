@@ -10,6 +10,7 @@
 - [CTE vs subquery vs temp table](#cte-vs-subquery-vs-temp-table)
 - [LATERAL (correlated FROM)](#lateral-correlated-from)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Subqueries and CTEs
 
@@ -239,3 +240,29 @@ JOIN LATERAL (
 - **Correlated subqueries** in SELECT list run per row—can be slow; consider joins or windows.
 - **`NOT IN` and NULLs**—use `NOT EXISTS`.
 - **Deep CTE chains** without selective predicates—push filters into the earliest CTE possible.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. `NOT IN` vs `NOT EXISTS`—which do you use for anti-joins and why?**  
+**Answer:** Prefer `NOT EXISTS`. `NOT IN` returns unknown (filters nothing) if the subquery yields any NULL in the compared column. `NOT EXISTS` handles NULLs safely.
+
+**2. When are CTEs better than nested subqueries in pipeline SQL?**  
+**Answer:** Readability, named stages (`deduped`, `enriched`), and reuse within one statement. Push date filters into the earliest CTE to limit scan size—don’t rely on “optimization fence” myths without measuring your engine.
+
+**3. What problem does a recursive CTE solve for DE?**  
+**Answer:** Hierarchies: org trees, BOM explosions, folder paths. Anchor + recursive member until fixpoint; cap depth or cycle-detect in production.
+
+**4. CTE vs temp table vs materialized table?**  
+**Answer:** CTE: single-query, no persistence. Temp table: session-scoped materialization for multi-step scripts or probe cardinality. Mart table/MV: shared, scheduled refresh for BI SLAs.
+
+### Trick questions
+
+**1. “This scalar subquery in the SELECT list is fine—it’s only one column.”**  
+**Answer:** It may execute per output row—O(n²) on facts. Rewrite to `JOIN` or window when the same lookup repeats.
+
+**2. “`WHERE id NOT IN (SELECT parent_id FROM …)` excluded all orphans correctly.”**  
+**Answer:** If `parent_id` has NULLs, `NOT IN` can return no rows at all. Use `NOT EXISTS`.

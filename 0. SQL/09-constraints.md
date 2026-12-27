@@ -9,6 +9,7 @@
 - [Deferrable constraints (batch loads)](#deferrable-constraints-batch-loads)
 - [Naming convention](#naming-convention)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Constraints
 
@@ -159,3 +160,29 @@ Consistent names make migration logs and error messages scannable in large repos
 - **FK on huge staging tables** slows parallel loads—validate in SQL, enforce on mart tables.
 - **CHECK with mutable rules** (promo codes) may belong in application logic, not DB.
 - **Adding constraints without validating existing data** fails—run audit queries first.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. Where do you enforce FKs in a medallion architecture?**  
+**Answer:** Often enforce on **analytics** marts for BI integrity; **staging** may omit FKs (orphan keys for QA, parallel loads) and validate with SQL checks. Raw usually has no FKs.
+
+**2. `UNIQUE` on `(customer_id, valid_from)` for SCD2—what does it guarantee?**  
+**Answer:** At most one dimension version per customer per effective date—prevents overlapping type-2 rows for the same start date.
+
+**3. When is `CHECK` appropriate vs app validation?**  
+**Answer:** `CHECK` for stable invariants (`amount >= 0`, enum-like sets). Avoid volatile business rules that change weekly—migrations hurt. Audit before `ADD CONSTRAINT` on legacy data.
+
+**4. What is deferrable constraint used for?**  
+**Answer:** Batch loads that insert parent and child in one transaction can defer FK check to `COMMIT`—rare in modern ETL but useful for circular references in one txn.
+
+### Trick questions
+
+**1. “We skipped FK on staging.orders → customers so joins are faster.”**  
+**Answer:** FKs cost on insert; skipping is a valid staging choice—but then **you** must run orphan detection before publishing facts.
+
+**2. “PRIMARY KEY and UNIQUE are the same thing.”**  
+**Answer:** PK implies NOT NULL and is the main row identifier (one per table). Multiple UNIQUE constraints allowed; NULL behavior differs by engine for UNIQUE columns.

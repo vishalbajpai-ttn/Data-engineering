@@ -8,6 +8,7 @@
 - [Semi and anti joins (pipeline idioms)](#semi-and-anti-joins-pipeline-idioms)
 - [Join predicates beyond equality](#join-predicates-beyond-equality)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Joins
 
@@ -178,3 +179,29 @@ Scalar subquery picks the latest rate on or before each trade—the “as-of” 
 - **Fan-out:** joining facts to facts on non-unique keys multiplies rows—validate key uniqueness first.
 - **Filtering outer joins:** put optional filters on the **preserved** table in `WHERE` carefully; use predicates on the optional table in `ON` or use a subquery.
 - **`NULL` join keys** never match with `=`—treat missing keys explicitly in QA queries.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. What is join fan-out and how do you prevent it in ETL?**  
+**Answer:** Joining on non-unique keys multiplies rows (cartesian within the key). Validate uniqueness on dimensions before fact joins; use aggregate or `DISTINCT` staging when grain is one row per key; add row-count reconciliation (before/after join).
+
+**2. When do you use `FULL OUTER JOIN` in data engineering?**  
+**Answer:** Reconciliation: compare two systems on a key (`system_a` vs `system_b`), find keys only on one side or value mismatches. Not for routine enrichment—use inner/left for prod marts.
+
+**3. Why filter optional tables in `ON` vs `WHERE` on a `LEFT JOIN`?**  
+**Answer:** Predicates on the optional table in `WHERE` turn the join into a filter on the preserved side (drops non-matching left rows). Put optional filters in `ON` to keep all left rows and NULL-out failed matches.
+
+**4. Explain a semi-join vs anti-join pattern.**  
+**Answer:** Semi-join: keep left rows that have at least one match (`EXISTS` / `IN`). Anti-join: keep left rows with no match (`NOT EXISTS`). Used for “customers with orders” vs “orphan staging rows.”
+
+### Trick questions
+
+**1. “We LEFT JOIN dimensions, so revenue can’t double.”**  
+**Answer:** If the dimension has duplicate keys, you still fan out. FK + unique constraints on dims, or dedupe staging first.
+
+**2. “`JOIN` on `a.id = b.id` missed rows; both columns look like 123.”**  
+**Answer:** Type mismatch (`123` text vs bigint), trailing spaces, or NULL keys—none match with `=`. Profile join keys and use explicit casts/trim rules.

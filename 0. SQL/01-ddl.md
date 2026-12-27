@@ -2,11 +2,14 @@
 
 - [Schemas and staging layout](#schemas-and-staging-layout)
 - [CREATE TABLE](#create-table)
+- [CREATE TABLE AS SELECT (CTAS)](#create-table-as-select-ctas)
 - [ALTER TABLE](#alter-table)
 - [Types that matter for DE](#types-that-matter-for-de)
+- [Example: TIMESTAMPTZ and DATE](#example-timestamptz-and-date)
 - [Temp and unlogged tables (load patterns)](#temp-and-unlogged-tables-load-patterns)
 - [Permissions (light DE touch)](#permissions-light-de-touch)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # DDL — data definition
 
@@ -39,19 +42,24 @@ DROP TABLE IF EXISTS staging.orders_tmp;
 
 ```sql
 CREATE TABLE staging.events (
-  event_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  user_id         BIGINT NOT NULL,
-  event_type      VARCHAR(64) NOT NULL,
-  event_ts        TIMESTAMPTZ NOT NULL,
-  properties      JSONB,                 -- semi-structured payload
-  ingested_at     TIMESTAMPTZ DEFAULT NOW()
+  event_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,  -- surrogate key
+  user_id         BIGINT NOT NULL,                                    -- subject / actor
+  event_type      VARCHAR(64) NOT NULL,                               -- event name
+  event_ts        TIMESTAMPTZ NOT NULL,                               -- when it happened (UTC)
+  properties      JSONB,                                              -- semi-structured payload
+  ingested_at     TIMESTAMPTZ DEFAULT NOW()                           -- load audit time
 );
 ```
 
 Identity PK plus JSONB for payloads is a common event-table shape: strong keys for dedupe, flexible attributes without wide ALTER churn.
 
+---
+
+## CREATE TABLE AS SELECT (CTAS)
+
+**CTAS** = `CREATE TABLE … AS SELECT` — define a new table from a query result (common in ETL).
+
 ```sql
--- CTAS: define shape from a query (common in ETL)
 CREATE TABLE analytics.daily_orders AS
 SELECT
   DATE_TRUNC('day', order_ts) AS order_date,
@@ -82,8 +90,11 @@ Schema evolution often happens in place: add nullable columns first, backfill, t
 -- Backfill new column in place (batch in prod)
 UPDATE staging.events
 SET source = 'mobile'
-WHERE source IS NULL AND payload->>'platform' = 'ios';
+WHERE source IS NULL
+  AND payload->>'platform' = 'ios';  -- ->> pulls JSON key "platform" as text; compare to 'ios'
 ```
+
+`payload->>'platform'` reads the `platform` field from the `JSONB` column as **text** (not JSON), so you can compare it with `= 'ios'`. Only rows with null `source` and iOS in the payload get updated.
 
 Backfills tied to JSON paths let you derive new structured columns from semi-structured data without reprocessing the whole lake.
 
@@ -91,12 +102,31 @@ Backfills tied to JSON paths let you derive new structured columns from semi-str
 
 ## Types that matter for DE
 
-| Use case | PostgreSQL | Notes |
-|----------|------------|--------|
-| Exact money | `NUMERIC(18,2)` | Avoid `FLOAT` for currency |
-| Timestamps | `TIMESTAMPTZ` | Store UTC; convert in BI |
-| IDs | `BIGINT` / `UUID` | `UUID` for cross-system keys |
-| Nested | `JSONB` | Index with GIN when filtering |
+| Use case                 | PostgreSQL            | Notes                                                                                                                                                                                                                                                                                 |
+| ------------------------ | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exact money | `NUMERIC(18,2)` | Do **not** use `FLOAT`/`DOUBLE` for money—they store approximations, so `0.1 + 0.2` may not equal `0.3` exactly. Use `NUMERIC` (fixed decimal places): e.g. `(18,2)` for dollars/cents, `(12,4)` if you need four decimals (FX). Then `SUM` and invoice totals match finance and reconciliation. Snowflake/BigQuery `NUMBER`/`DECIMAL` work the same way. |
+| Time (instant + day) | `TIMESTAMPTZ` + `DATE` | Store **when** something happened as `TIMESTAMPTZ` (real instant; load UTC, show IST/NY in reports). Derive a **`DATE`** in ETL for daily marts (`order_date`, `revenue_date`), partitions, and `GROUP BY` without hour/minute noise. Pick one **business timezone** (e.g. `Asia/Kolkata`) and use it when truncating. Prefer `TIMESTAMPTZ` over bare `TIMESTAMP WITHOUT TIME ZONE`—`SET TIME ZONE` does not fix day boundaries on bare timestamps. See [example below](#example-timestamptz-and-date). |
+| IDs                      | `BIGINT` / `UUID`     | `BIGINT` + identity/surrogate for warehouse facts and joins. `UUID` when merging independent systems without a central id issuer. String ids from APIs often land as `TEXT`/`VARCHAR`—trim, cast rules, and uniqueness checks before FKs.                                             |
+| Nested / semi-structured | `JSONB`               | Binary JSON; good for landing varying event attributes. Query with `->` / `->>`; index selective paths with GIN (`jsonb_path_ops` when you mostly use `@>`). Promote stable fields to typed columns in staging/analytics; keep JSON for rare or evolving keys.                        |
+| Flags / status           | `BOOLEAN` / `TEXT`    | `BOOLEAN` for true two-state flags (`active`). Low-cardinality status often stays `TEXT`/`VARCHAR` in staging, then conformed in a dimension. Use `NOT NULL` + `DEFAULT` when unknown should not exist; NULL only when “unknown” is meaningful.                                       |
+| Strings                  | `TEXT` / `VARCHAR(n)` | In PostgreSQL, `TEXT` and `VARCHAR` behave similarly for storage; `VARCHAR(n)` documents expected max length and can catch oversize source data. Use fixed `CHAR(n)` only when width is part of the standard (e.g. ISO currency codes).                                               |
+
+### Example: TIMESTAMPTZ and DATE
+
+```sql
+-- staging.orders.order_ts is TIMESTAMPTZ in de_notes_test
+SET TIME ZONE 'Asia/Kolkata';  -- business day = calendar day in IST
+
+SELECT
+  order_ts::date AS order_date,    -- DATE from TIMESTAMPTZ (IST day when TZ is Asia/Kolkata)
+  customer_id,
+  COUNT(*) AS order_count,
+  SUM(amount) AS revenue
+FROM staging.orders
+GROUP BY 1, 2;
+```
+
+Keep `order_ts` on facts for auditing; persist `order_date` on analytics tables so everyone agrees which timezone defined “yesterday.”
 
 ---
 
@@ -118,7 +148,9 @@ Temp tables isolate intermediate dedupe logic per session—no collision between
 CREATE UNLOGGED TABLE staging.bulk_load_buffer (LIKE staging.events INCLUDING ALL);
 ```
 
-Unlogged tables trade durability for throughput during bulk loads; reload from durable raw if the session crashes.
+Unlogged tables trade durability for throughput during bulk loads; reload from durable **raw** (or source files) if the database crashes.
+
+A **normal** table logs row changes to the **WAL** (write-ahead log) for crash recovery and replication. **`UNLOGGED`** tables skip that logging, so bulk writes are faster but their data can be empty after crash recovery.
 
 ---
 
@@ -146,3 +178,29 @@ Explicitly revoking write on facts prevents accidental ad hoc writes against tab
 - **CTAS** locks metadata and may not copy indexes/constraints—add them after load if needed.
 - **`ALTER` on large tables** can rewrite storage; plan maintenance windows or use expand-contract migrations.
 - **Implicit commits:** in many engines, DDL commits open transactions.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. Why separate `raw`, `staging`, and `analytics` schemas instead of one schema with table name prefixes?**  
+**Answer:** Schemas are first-class namespaces: permissions, search path, and object lists stay clear. Prefixes like `raw_orders` work but still share one default privilege bucket and clutter BI catalogs. Schemas match medallion boundaries teams already talk about.
+
+**2. When would you use CTAS vs `CREATE TABLE` + `INSERT`?**  
+**Answer:** CTAS when shape and first load come from one query (quick mart or backfill). Explicit `CREATE TABLE` when you need constraints, indexes, partitioning, or column types the query would infer wrong (e.g. `NUMERIC` vs double). CTAS often omits PKs and indexes until you add them after load.
+
+**3. What is `UNLOGGED` in PostgreSQL and when is it acceptable in DE?**  
+**Answer:** Writes skip WAL for the table; data is not crash-safe or replicated. Fine for scratch buffers (`bulk_load_buffer`) you can rebuild from durable raw. Never for facts you cannot re-derive.
+
+**4. How do you evolve production schemas without long outages?**  
+**Answer:** Expand–contract: add nullable columns, dual-write or backfill in batches, switch readers, then drop old columns. Heavy `ALTER` on huge tables may rewrite storage—plan online migrations or shadow tables per engine.
+
+### Trick questions
+
+**1. “CTAS copied my staging table perfectly, so the mart is production-ready.” What’s wrong?**  
+**Answer:** CTAS typically copies neither indexes, FKs, nor sometimes desired nullability/defaults. You must add constraints and stats (`ANALYZE`) and document refresh ownership.
+
+**2. “Schemas give us separate databases for free, so raw can’t slow analytics.”**  
+**Answer:** Schemas share one database instance: one buffer pool, one vacuum workload, one noisy neighbor. Isolation is logical (naming + grants), not performance or storage silos.

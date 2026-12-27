@@ -6,6 +6,7 @@
 - [Updatable views (limited)](#updatable-views-limited)
 - [Warehouse “views” as semantic layer](#warehouse-views-as-semantic-layer)
 - [Pitfalls](#pitfalls)
+- [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # Views and materialized views
 
@@ -96,3 +97,29 @@ Snowflake secure views, BigQuery authorized views, and dbt models serve similar 
 - **Views on views** stack complexity—document lineage.
 - **`SELECT *` in view definitions** breaks consumers when columns change—list columns explicitly.
 - **Stale MVs:** schedule refresh aligned to SLAs; document `REFRESH` cost.
+
+---
+
+## Interview & trick questions (data engineering)
+
+### Interview questions
+
+**1. View vs materialized view for a DE team?**  
+**Answer:** View: always fresh, pushes compute to query time. MV: precomputed storage, refresh schedule, good for heavy joins/aggregates with defined SLA (e.g. daily revenue by region).
+
+**2. What do you need for `REFRESH MATERIALIZED VIEW CONCURRENTLY` in PostgreSQL?**  
+**Answer:** A **UNIQUE** index on the MV (e.g. `(revenue_date, region)`). Non-concurrent refresh blocks reads; concurrent allows reads during refresh at higher cost.
+
+**3. Why list columns explicitly in view definitions?**  
+**Answer:** `SELECT *` breaks consumers when base tables add columns (order leakage, unexpected PII). Explicit lists are contract stability for BI.
+
+**4. How do secure/authorized views differ from plain views in warehouses?**  
+**Answer:** They enforce row/column access for sharing without copying data—governance layer on top of physical tables.
+
+### Trick questions
+
+**1. “Views store data, so they’re a cache.”**  
+**Answer:** Standard views are saved queries only; no data until executed. Only MVs (or warehouse materializations) store rows.
+
+**2. “We refreshed the MV, so dashboards see today’s staging data.”**  
+**Answer:** MV reflects base tables at refresh time only—staging may update all day. Align refresh cadence to SLA or query base/staging for real-time metrics.
