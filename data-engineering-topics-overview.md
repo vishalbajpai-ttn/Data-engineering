@@ -5,11 +5,11 @@ Reference table for eight core data engineering tools and platforms in this repo
 | Topic | Latest Version (2026) | Popularity Rank (2026) | Category | Who Uses It |
 | --- | --- | --- | --- | --- |
 | Apache Airflow | 3.4.1 (Dec 2026) | 1 | Workflow orchestration | Data Engineer |
-| Apache Spark | 4.3.0 (Oct 2026) | 2 | Distributed processing & streaming | Data Engineer, Data Scientist |
-| Snowflake | Server 10.44 (Dec 2026) | 3 | Cloud data warehouse | Data Engineer, Data Analyst, BI Developer |
-| Databricks | Runtime 19 / Spark 4.3.0 (Jul 2026 GA) | 4 | Lakehouse platform (managed Spark) | Data Engineer, Data Scientist |
-| Data warehousing | N/A (architecture / practice) | 5 | Data warehousing & analytics architecture | Data Engineer, Data Analyst, Data Scientist, BI Developer |
-| BI | N/A (multi-vendor category) | 6 | Analytics visualization & self-service BI | BI Developer, Data Analyst |
+| Apache Spark | 4.3.0 (Oct 2026) | 2 | Distributed processing & streaming | Data Engineer<br>Data Scientist |
+| Snowflake | Server 10.44 (Dec 2026) | 3 | Cloud data warehouse | Data Engineer<br>Data Analyst<br>BI Developer |
+| Databricks | Runtime 19 / Spark 4.3.0 (Jul 2026 GA) | 4 | Lakehouse platform (managed Spark) | Data Engineer<br>Data Scientist |
+| Data warehousing | N/A (architecture / practice) | 5 | Data warehousing & analytics architecture | Data Engineer<br>Data Analyst<br>Data Scientist<br>BI Developer |
+| BI | N/A (multi-vendor category) | 6 | Analytics visualization & self-service BI | BI Developer<br>Data Analyst |
 | Hadoop | 3.5.0 (Apr 2026) | 7 | Distributed storage & batch processing | Data Engineer |
 | Hive | 4.2.1 (Aug 2026) | 8 | SQL engine & metastore (Hadoop ecosystem) | Data Engineer |
 
