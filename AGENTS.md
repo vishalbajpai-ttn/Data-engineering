@@ -7,7 +7,6 @@ Data warehousing
 Hive
 Apache Spark
 Airflow
-AWS
 Snowflake
 BI
 Databricks
