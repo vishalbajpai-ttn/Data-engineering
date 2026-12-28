@@ -112,6 +112,8 @@ LIMIT 1;
 
 ## Idempotent job pattern
 
+**Idempotent** (an operation produces the same result whether you run it once or multiple times).
+
 ```sql
 BEGIN;
 

@@ -9,6 +9,7 @@
 - [Temp and unlogged tables (load patterns)](#temp-and-unlogged-tables-load-patterns)
 - [Permissions (light DE touch)](#permissions-light-de-touch)
 - [Pitfalls](#pitfalls)
+- [SQL type catalog (cheat sheet)](#sql-type-catalog-cheat-sheet)
 - [Interview & trick questions (data engineering)](#interview--trick-questions-data-engineering)
 
 # DDL — data definition
@@ -109,7 +110,7 @@ Backfills tied to JSON paths let you derive new structured columns from semi-str
 | IDs                      | `BIGINT` / `UUID`     | `BIGINT` + identity/surrogate for warehouse facts and joins. `UUID` when merging independent systems without a central id issuer. String ids from APIs often land as `TEXT`/`VARCHAR`—trim, cast rules, and uniqueness checks before FKs.                                             |
 | Nested / semi-structured | `JSONB`               | Binary JSON; good for landing varying event attributes. Query with `->` / `->>`; index selective paths with GIN (`jsonb_path_ops` when you mostly use `@>`). Promote stable fields to typed columns in staging/analytics; keep JSON for rare or evolving keys.                        |
 | Flags / status           | `BOOLEAN` / `TEXT`    | `BOOLEAN` for true two-state flags (`active`). Low-cardinality status often stays `TEXT`/`VARCHAR` in staging, then conformed in a dimension. Use `NOT NULL` + `DEFAULT` when unknown should not exist; NULL only when “unknown” is meaningful.                                       |
-| Strings                  | `TEXT` / `VARCHAR(n)` | In PostgreSQL, `TEXT` and `VARCHAR` behave similarly for storage; `VARCHAR(n)` documents expected max length and can catch oversize source data. Use fixed `CHAR(n)` only when width is part of the standard (e.g. ISO currency codes).                                               |
+| Strings                  | `TEXT` / `VARCHAR(n)` | In PostgreSQL, `TEXT` and `VARCHAR` behave similarly for storage; `VARCHAR(n)` documents expected max length and can catch oversize source data. Use fixed `CHAR(n)` only when width is part of the standard (e.g. ISO currency codes). Wider engine-specific list: [SQL type catalog (cheat sheet)](#sql-type-catalog-cheat-sheet). |
 
 ### Example: TIMESTAMPTZ and DATE
 
@@ -181,6 +182,44 @@ Explicitly revoking write on facts prevents accidental ad hoc writes against tab
 
 ---
 
+## SQL type catalog (cheat sheet)
+
+There is no single “all SQL types” list—names differ by engine. The [Types that matter for DE](#types-that-matter-for-de) table is the **default for pipelines**; this section is a wider **PostgreSQL** catalog and rough warehouse equivalents.
+
+**PostgreSQL (this repo)**
+
+| Category | Types | DE notes |
+|----------|--------|----------|
+| Integers | `SMALLINT`, `INTEGER`, `BIGINT` | Counts, surrogate keys; `GENERATED … AS IDENTITY` on integer PKs |
+| Exact decimal | `NUMERIC(p,s)`, `DECIMAL` | Money, FX—prefer over float |
+| Float | `REAL`, `DOUBLE PRECISION` | Metrics/science, not currency |
+| Strings | `CHAR(n)`, `VARCHAR(n)`, `TEXT` | `TEXT` ≈ `VARCHAR` in Postgres |
+| Boolean | `BOOLEAN` | Flags (`active`); not nullable + default when no “unknown” |
+| Date/time | `DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMPTZ`, `INTERVAL` | Events: `TIMESTAMPTZ`; daily marts: `DATE`; avoid bare `TIMESTAMP` unless one-zone wall clock |
+| Binary | `BYTEA` | Hashes, small blobs—often better in object storage at scale |
+| UUID | `UUID` | Cross-system keys |
+| JSON | `JSON`, `JSONB` | Prefer `JSONB` for query/index; semi-structured landing |
+| Network | `INET`, `CIDR`, `MACADDR` | Logs, device data |
+| Arrays | e.g. `INTEGER[]`, `TEXT[]` | Postgres-specific; rare in portable marts |
+| Enum | `CREATE TYPE … AS ENUM` | Fixed labels when stable |
+| Ranges | `INT4RANGE`, `TSRANGE`, … | Postgres-specific advanced use |
+
+**Warehouses (names differ, ideas overlap)**
+
+| Idea | Snowflake (examples) | BigQuery (examples) |
+|------|----------------------|---------------------|
+| Integer | `NUMBER` (integer scale) | `INT64` |
+| Decimal | `NUMBER(p,s)` | `NUMERIC` |
+| Float | `FLOAT`, `DOUBLE` | `FLOAT64` |
+| String | `VARCHAR` | `STRING` |
+| Bool | `BOOLEAN` | `BOOL` |
+| Timestamp | `TIMESTAMP_NTZ`, `TIMESTAMP_TZ`, `TIMESTAMP_LTZ` | `TIMESTAMP`, `DATETIME` |
+| Semi-structured | `VARIANT`, `OBJECT`, `ARRAY` | `JSON` |
+
+SQL standards define a minimum set; products add types. For portable models, stick to integers, exact decimals, strings, booleans, timestamps with clear zone rules, and JSON/variant only where needed.
+
+---
+
 ## Interview & trick questions (data engineering)
 
 ### Interview questions
@@ -203,4 +242,4 @@ Explicitly revoking write on facts prevents accidental ad hoc writes against tab
 **Answer:** CTAS typically copies neither indexes, FKs, nor sometimes desired nullability/defaults. You must add constraints and stats (`ANALYZE`) and document refresh ownership.
 
 **2. “Schemas give us separate databases for free, so raw can’t slow analytics.”**  
-**Answer:** Schemas share one database instance: one buffer pool, one vacuum workload, one noisy neighbor. Isolation is logical (naming + grants), not performance or storage silos.
+**Answer:** No. `raw` and `analytics` in Postgres are **folders inside one database**, not separate databases. They share the same server, disk, and memory—a huge load or bad query on `raw` can still slow everything else. Schemas only **organize names and permissions**; they don’t isolate performance.

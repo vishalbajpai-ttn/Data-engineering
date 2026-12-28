@@ -12,7 +12,7 @@
 
 # DML — data manipulation
 
-DML loads, corrects, and removes rows in staging and warehouse tables. Patterns below focus on **idempotent loads** and **safe updates** in pipeline jobs.
+DML loads, corrects, and removes rows in staging and warehouse tables. Patterns below focus on **idempotent** (an operation produces the same result whether you run it once or multiple times) **loads** and **safe updates** in pipeline jobs.
 
 **See also:** [transactions](08-transactions.md), [DDL CTAS](01-ddl.md), [performance](13-performance-tuning.md).
 
@@ -67,8 +67,10 @@ Upsert makes dimension reloads idempotent: same natural key updates in place ins
 
 ## MERGE (SQL standard / Snowflake / SQL Server)
 
+**CDC** (change data capture) feeds often land as delta tables with an operation column (`I` insert, `U` update, `D` delete). `MERGE` applies those changes to the target mart in one statement.
+
 ```sql
--- Illustrative MERGE into a slowly changing snapshot
+-- Illustrative MERGE into a slowly changing snapshot (CDC-style delta)
 MERGE INTO analytics.dim_product AS t
 USING staging.product_delta AS s
 ON t.product_id = s.product_id
@@ -81,7 +83,7 @@ WHEN NOT MATCHED AND s.op IN ('I', 'U') THEN
   VALUES (s.product_id, s.product_name, s.load_ts);
 ```
 
-CDC-style `op` columns map cleanly to MERGE branches—one statement applies inserts, updates, and deletes from a delta feed.
+Each `op` value maps to a `WHEN` branch—one statement applies inserts, updates, and deletes from the CDC batch (e.g. `staging.product_delta` in `de_notes_test`).
 
 **PostgreSQL 15+** supports `MERGE`; older versions use `ON CONFLICT` or `DELETE` + `INSERT`.
 
@@ -180,6 +182,8 @@ TRUNCATE is the fast reset for scratch buffers between load attempts; use CASCAD
 **1. How do you make a daily aggregate job idempotent?**  
 **Answer:** Key the mart by business date. Inside one transaction: `DELETE` (or truncate partition) for that date, then `INSERT` the recomputed rows—or use `MERGE`/`ON CONFLICT` with a unique key on `revenue_date`. Same input run twice yields the same table state.
 
+*PS — “Key the mart”* means: choose the column(s) that uniquely identify one row in your reporting table (the mart), and enforce that in the database (usually `PRIMARY KEY` or `UNIQUE`). So “key the mart by business date” = design the table so a given day (or day + customer, etc.) can appear only once.
+
 **2. `ON CONFLICT` vs `MERGE`—when do you pick each?**  
 **Answer:** PostgreSQL pipelines often use `INSERT … ON CONFLICT` for single-table upserts on a declared unique key. `MERGE` (Snowflake/SQL Server/BigQuery) fits multi-action rules (matched update, not matched insert, optional delete) in one statement. Match keys must align with real uniqueness or you get silent duplicates or errors.
 
@@ -188,6 +192,12 @@ TRUNCATE is the fast reset for scratch buffers between load attempts; use CASCAD
 
 **4. What risks come with wide `UPDATE` in place on a fact table?**  
 **Answer:** Long row locks, WAL/undo bloat, autovacuum pressure, and MV/index churn. Prefer incremental models, partition swaps, or `INSERT` new version + mark old inactive for big corrections.
+
+| What to prefer instead | Idea |
+|------------------------|------|
+| **Incremental models** | Touch only new or changed rows (date window, watermark), not the whole fact. |
+| **Partition swap** | Rebuild one partition (or staging copy), then swap or detach/attach—avoid updating the full table in place. |
+| **Insert new version + mark old inactive** | Add corrected rows (or a new version); set `is_current = false` or use SCD2 instead of overwriting history. |
 
 ### Trick questions
 
