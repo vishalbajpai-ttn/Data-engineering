@@ -27,16 +27,16 @@ Reference for **SELECT**-heavy work: profiling sources, validating loads, and ad
 ## Statement shape
 
 ```sql
-SELECT col1, col2                    -- projection
-FROM   schema.table AS t               -- source
-WHERE  col1 IS NOT NULL              -- row filter (before GROUP BY)
-GROUP BY col1                          -- aggregation groups
-HAVING COUNT(*) > 1                    -- filter on aggregates
-ORDER BY col2 DESC                     -- sort
-LIMIT 100 OFFSET 0;                    -- page (OFFSET costly at scale)
+SELECT col1, col2                    -- 5 projection
+FROM   schema.table AS t             -- 1 source
+WHERE  col1 IS NOT NULL              -- 2 row filter (before groups)
+GROUP BY col1                        -- 3 aggregation groups
+HAVING COUNT(*) > 1                  -- 4 filter on aggregates
+ORDER BY col2 DESC                   -- 6 sort
+LIMIT 100 OFFSET 0;                  -- 7 page (OFFSET costly at scale)
 ```
 
-Reading clauses top-to-bottom matches execution intent: filter rows early, aggregate groups, then sort and cap—`HAVING` is for group-level gates only.
+Execution order is **not** top-to-bottom in the text (see numbered comments): `FROM` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` → `ORDER BY` → `LIMIT`/`OFFSET`. `HAVING` is for group-level gates only.
 
 ---
 
@@ -174,6 +174,8 @@ FROM staging.orders
 GROUP BY 1;
 ```
 
+`GROUP BY 1` (or `1, 2`, …) means group by the **1st (and 2nd, …) expression in the `SELECT` list**—positional shorthand, not the literal number `1`.
+
 Monthly rollups with spread (stddev) show whether averages hide outliers—useful before trusting a single KPI.
 
 ```sql
@@ -309,9 +311,9 @@ Table sampling approximates distribution on huge tables when full scans are too 
 
 ## Pitfalls
 
-- **`SELECT *` in production views** breaks when columns are added—name columns explicitly in curated layers.
-- **`HAVING` without need:** prefer `WHERE` on raw rows when possible (cheaper).
-- **`OFFSET` pagination** on huge tables—use keyset (`WHERE id > :cursor`).
+- `**SELECT *` in production views** breaks when columns are added—name columns explicitly in curated layers.
+- `**HAVING` without need:** prefer `WHERE` on raw rows when possible (cheaper).
+- `**OFFSET` pagination** on huge tables—use keyset (`WHERE id > :cursor`).
 
 ---
 
