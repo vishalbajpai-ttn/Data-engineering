@@ -4,6 +4,11 @@
 
 **See also:** [Hadoop](../1.%20Hadoop/README.md), [Hive](../3.%20Hive/README.md), [Databricks](../8.%20Databricks/README.md).
 
+### Hands-on
+
+- **[hands-on-notebooks/](hands-on-notebooks/README.md)** — Jupyter + PySpark labs (Docker or local), sample data, notebooks `00`–`18`, validate script.
+- **[hands-on ROADMAP](hands-on-notebooks/ROADMAP.md)** — Phased path: theory docs + notebooks, weekly schedule, completion checklist.
+
 | File | Topics |
 |------|--------|
 | [01-architecture-concepts.md](01-architecture-concepts.md) | Driver, executors, DAG, stages, fault tolerance |

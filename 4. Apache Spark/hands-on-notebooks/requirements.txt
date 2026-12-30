@@ -1,0 +1,3 @@
+# Local runs: Java 17+ required (see README). PySpark bundles a Spark distribution for local[*].
+pyspark==3.5.4
+jupyterlab>=4.2,<5

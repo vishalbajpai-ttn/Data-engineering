@@ -1,0 +1,17 @@
+# Jupyter + PySpark (Spark 3.5). Open http://localhost:8888 after `docker compose up`.
+# Token: docker compose logs pyspark-lab 2>&1 | grep -i token
+services:
+  pyspark-lab:
+    image: quay.io/jupyter/pyspark-notebook:spark-3.5.0
+    ports:
+      - "8888:8888"
+      - "4040-4045:4040-4045"
+    volumes:
+      - ./:/home/jovyan/work
+    working_dir: /home/jovyan/work
+    environment:
+      SPARK_DATA_DIR: /home/jovyan/work/data
+      JUPYTER_ENABLE_LAB: "yes"
+      # Spark UI on http://localhost:4040 from your host browser (see notebooks/spark_common.py)
+      SPARK_DRIVER_BIND_ADDRESS: "0.0.0.0"
+      SPARK_DRIVER_HOST: "localhost"

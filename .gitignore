@@ -1,1 +1,14 @@
 .DS_Store
+
+# PySpark hands-on
+**/hands-on-notebooks/.venv/
+**/.ipynb_checkpoints/
+**/hands-on-notebooks/**/__pycache__/
+**/hands-on-notebooks/spark-warehouse/
+**/hands-on-notebooks/checkpoints/
+**/hands-on-notebooks/output/
+**/hands-on-notebooks/metastore_db/
+**/hands-on-notebooks/derby.log
+**/hands-on-notebooks/.validate-output/
+**/hands-on-notebooks/notebooks/Untitled*.ipynb
+**/hands-on-notebooks/scripts/untitled.py
