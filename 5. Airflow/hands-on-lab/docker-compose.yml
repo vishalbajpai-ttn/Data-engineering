@@ -56,6 +56,9 @@ services:
           --lastname User \
           --role Admin \
           --email admin@example.com || true
+        airflow connections add fs_default \
+          --conn-type fs \
+          --conn-extra '{"path": "/"}' || true
     environment:
       <<: *airflow-common-env
     user: "0:0"

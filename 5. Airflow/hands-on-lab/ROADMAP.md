@@ -126,7 +126,7 @@ flowchart LR
 ## Completion checklist
 
 - [ ] `.env` created; stack starts cleanly  
-- [ ] `validate_dags.py` → **14** lab DAGs, zero import errors  
+- [ ] `validate_lab.py` → **14** lab DAGs, imports + `dags test` OK  
 - [ ] Every **lab_00**–**lab_12** DAG triggered successfully at least once  
 - [ ] **lab_05** and **lab_06** completed with extra steps in README  
 - [ ] Phases 1–4 theory docs skimmed; Phase 5 Q&A started  

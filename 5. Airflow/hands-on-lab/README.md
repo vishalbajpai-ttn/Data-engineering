@@ -31,7 +31,8 @@ hands-on-lab/
 ├── logs/                  ← created by Airflow (gitignored)
 ├── plugins/               ← optional custom plugins
 └── scripts/
-    └── validate_dags.py   ← DagBag import check
+    ├── validate_dags.py   ← fast DagBag import check
+    └── validate_lab.py    ← imports + full dag test suite
 ```
 
 ---
@@ -111,11 +112,20 @@ First start runs **`airflow-init`** (DB migrate + admin user). Wait until **webs
 
 ### 5 — Validate DAGs loaded
 
+**Fast (imports only):**
+
 ```bash
-docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_dags.py
+docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_lab.py
 ```
 
-Expect: `OK — no import errors` and **14** `lab_*` DAGs.
+**Full (imports + `airflow dags test` for all 14 labs, ~1 min):**
+
+```bash
+docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_lab.py
+```
+
+Expect: `OK — all 14 dag tests passed`.  
+New installs create the **`fs_default`** filesystem connection in `airflow-init` (required for **lab_05** `FileSensor`).
 
 ### 6 — Run lab 00
 
@@ -174,7 +184,7 @@ docker compose exec airflow-scheduler airflow dags list | grep lab_
 docker compose exec airflow-scheduler airflow dags test lab_00_hello_operators 2024-01-01
 
 # Reserialize / parse check
-docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_dags.py
+docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_lab.py
 ```
 
 ---
@@ -187,14 +197,15 @@ docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_dags.
 | Invalid Fernet key | Regenerate key in `.env`, `docker compose down -v`, `docker compose up -d` |
 | DAG not visible | Wait 30s for scheduler parse; check **Browse → DAG Import Errors** |
 | Port 8080 in use | Change `"8080:8080"` in `docker-compose.yml` |
-| FileSensor never succeeds | Create `data/inbox/ready.flag` on the host before / while the DAG runs |
+| FileSensor never succeeds | Create `data/inbox/ready.flag` on the host; ensure connection **`fs_default`** exists (see below) |
+| `conn_id fs_default isn't defined` | Run once: `docker compose exec airflow-scheduler airflow connections add fs_default --conn-type fs --conn-extra '{"path": "/"}'` — or `docker compose up -d --force-recreate` after pulling latest `docker-compose.yml` |
 | Lab 04 only runs `path_a` | Edit `choose_path()` return to `"path_b"` in `dags/lab_04_branching.py` |
 
 ---
 
 ## Completion criteria
 
-- [ ] `validate_dags.py` passes with **14** lab DAGs  
+- [ ] `validate_lab.py` passes (**14** dag tests)  
 - [ ] Triggered **lab_00** through **lab_12** at least once  
 - [ ] Completed **lab_05** with a real inbox file  
 - [ ] Saw a **dataset**-driven run for **lab_06b**  
@@ -209,7 +220,7 @@ cd "/Users/vishalbajpai/Documents/projects/learning/Data-engineering/5. Airflow/
 cp env.template .env && echo "AIRFLOW_UID=$(id -u)" >> .env
 docker run --rm apache/airflow:2.10.4 python -c "from cryptography.fernet import Fernet; print('AIRFLOW_FERNET_KEY=' + Fernet.generate_key().decode())" >> .env
 docker compose up -d
-docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_dags.py
+docker compose exec airflow-scheduler python /opt/airflow/scripts/validate_lab.py
 ```
 
 **UI:** [http://localhost:8080](http://localhost:8080) (`admin` / `admin`)
