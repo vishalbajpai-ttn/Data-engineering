@@ -12,3 +12,10 @@
 **/hands-on-notebooks/.validate-output/
 **/hands-on-notebooks/notebooks/Untitled*.ipynb
 **/hands-on-notebooks/scripts/untitled.py
+
+# Airflow hands-on
+**/hands-on-lab/logs/
+**/hands-on-lab/**/__pycache__/
+**/hands-on-lab/.env
+**/hands-on-lab/data/inbox/ready.flag
+**/hands-on-lab/data/gold/sales_ready

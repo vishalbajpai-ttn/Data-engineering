@@ -4,6 +4,11 @@ DAGs, operators, scheduling, Airflow 2/3 concepts, production patterns, and inte
 
 **See also:** [Data warehousing ETL](../2.%20Data%20warehousing/03-etl-elt-medallion.md), [Spark](../4.%20Apache%20Spark/README.md).
 
+### Hands-on
+
+- **[hands-on-lab/](hands-on-lab/README.md)** — Docker Compose Airflow 2.10, lab DAGs `00`–`12`, validation script.
+- **[hands-on ROADMAP](hands-on-lab/ROADMAP.md)** — Phased theory + DAG labs, weekly schedule, checklist.
+
 | File | Topics |
 |------|--------|
 | [01-core-concepts-dags.md](01-core-concepts-dags.md) | DAG, tasks, DAG run, idempotency |

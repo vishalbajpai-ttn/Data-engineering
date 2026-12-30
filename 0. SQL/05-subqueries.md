@@ -188,10 +188,12 @@ CTE pipeline documents ingest stages in order: slice, dedupe, cast, then load—
 
 ```sql
 WITH RECURSIVE org AS (
+  -- ANCHOR: where to start (roots)
   SELECT employee_id, manager_id, 1 AS depth
   FROM staging.employees
   WHERE manager_id IS NULL
   UNION ALL
+  -- RECURSIVE: add children of rows already in org
   SELECT e.employee_id, e.manager_id, org.depth + 1
   FROM staging.employees e
   JOIN org ON e.manager_id = org.employee_id
@@ -200,6 +202,8 @@ SELECT * FROM org;
 ```
 
 Anchor rows are roots; recursive part walks children—builds org trees and bill-of-materials in pure SQL.
+
+**One-line interview answer:** A recursive CTE walks **parent–child hierarchies** (org, BOM, paths) with **anchor + recursive member until no new rows**, and you **cap depth / detect cycles** in production.
 
 **Snowflake / SQL Server:** similar `WITH RECURSIVE` support; **Spark SQL:** limited—use graph APIs or iterative jobs for deep hierarchies.
 
