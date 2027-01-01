@@ -40,7 +40,7 @@ Partial indexes index only open orders—smaller and faster when most history is
 DROP INDEX CONCURRENTLY IF EXISTS idx_orders_customer_ts;  -- avoid long write locks in prod
 ```
 
-`CONCURRENTLY` rebuilds without blocking writes as long as the index is not inside a transaction block.
+**Avoid long write locks in prod:** plain `DROP INDEX` often takes an **`ACCESS EXCLUSIVE`** lock on the table, which blocks `INSERT` / `UPDATE` / `DELETE` until the drop finishes. On a busy `orders` table that can queue writers or look like an outage. **`DROP INDEX CONCURRENTLY`** (PostgreSQL) drops in phases with weaker locks so reads and writes can continue most of the time—slower, and **not** allowed inside a transaction block; `IF EXISTS` makes reruns idempotent. Not portable to all engines.
 
 ---
 

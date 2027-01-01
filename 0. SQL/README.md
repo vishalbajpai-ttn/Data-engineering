@@ -7,6 +7,8 @@ PostgreSQL reference notes (`01-ddl.md`–`13-performance-tuning.md`) plus a loc
 | File | Purpose |
 |------|---------|
 | `01-ddl.md` … `13-performance-tuning.md` | Topic notes with SQL examples and in-page TOCs |
+| [`14-interview-qa-bank.md`](14-interview-qa-bank.md) | Extra DE SQL interview Q&A (no duplicate of per-topic interview sections) |
+| [`15-sql-de-glossary.md`](15-sql-de-glossary.md) | SQL & DE jargon glossary (grain, predicate, degree, mart key, …) |
 | `sql-notes-plan.md` | Original structure plan (not the live layout) |
 | [`local-setup.sql`](local-setup.sql) | Creates schemas, tables, sample data, views, indexes for `de_notes_test` |
 | [`local-teardown.sql`](local-teardown.sql) | Drops database `de_notes_test` (terminates connections first) |

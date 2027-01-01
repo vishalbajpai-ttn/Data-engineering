@@ -138,7 +138,16 @@ FROM (
 ) s;
 ```
 
-`NTILE` buckets customers into quartiles for segmentation and stratified sampling.
+**Quartiles** — `NTILE(4) OVER (ORDER BY total_spend DESC)` (bucket **1** = highest spend):
+
+| Quartile | Meaning |
+|:--------:|---------|
+| **1** | Top 25% spending customers |
+| **2** | Next 25% spending customers |
+| **3** | Next 25% spending customers |
+| **4** | Lowest 25% spending customers |
+
+Buckets customers for segmentation and stratified sampling.
 
 ---
 
@@ -193,9 +202,50 @@ Mixing **default frame** with `ORDER BY` in aggregates uses `RANGE UNBOUNDED PRE
 
 ## Pitfalls
 
-- **Duplicate `ORDER BY` keys** make `ROW_NUMBER` non-deterministic—add a unique tie-breaker (`order_id`).
-- **Window after DISTINCT** may not do what you expect—dedupe in a CTE first.
-- **Huge partitions** (e.g. `PARTITION BY country` on billions of rows)—combine with filters or pre-aggregate.
+- **Duplicate `ORDER BY` keys** make `ROW_NUMBER` non-deterministic—add a unique tie-breaker (`order_id`).  
+  **Fix:** Keep your main sort key, then add a unique tie-breaker (often the primary key):
+
+  ```sql
+  ROW_NUMBER() OVER (
+    PARTITION BY customer_id
+    ORDER BY order_ts DESC, order_id DESC   -- order_id breaks ties
+  ) AS rn
+  ```
+
+  `RANK` / `DENSE_RANK` are fine with ties (same rank); only `ROW_NUMBER` needs a unique `ORDER BY` when you filter to one row.
+- **Window after DISTINCT** may not do what you expect—dedupe in a CTE first.  
+  Window functions run before `SELECT DISTINCT` is applied in the logical plan (in practice: windows see all rows from `FROM`/`JOIN`/`WHERE`, then you project window columns, then `DISTINCT` collapses rows).
+- **Huge partitions** (e.g. `PARTITION BY country` on billions of rows)—combine with filters or pre-aggregate.  
+  Low-cardinality keys put **most fact rows in a few groups**; the engine sorts/shuffles **per partition** (skew and spills on hot keys like `US` or `NULL`).  
+  **Filter early** (`WHERE order_ts …`, status, region) so each group is smaller. **Pre-aggregate** when you only need partition totals—use `GROUP BY`, not `SUM() OVER (PARTITION BY country)` on every line.  
+  **Pattern:** roll up to the right grain, then window (running metrics on daily totals, not billions of order lines):
+
+  ```sql
+  WITH daily AS (
+    SELECT
+      country,
+      DATE_TRUNC('day', order_ts) AS day,
+      SUM(amount) AS day_revenue
+    FROM fact_orders
+    WHERE order_ts >= DATE '2025-01-01'
+    GROUP BY 1, 2
+  )
+  SELECT
+    country,
+    day,
+    day_revenue,
+    SUM(day_revenue) OVER (
+      PARTITION BY country   -- OK on pre-agg `daily`: ~days per country, not billions of fact rows
+      ORDER BY day
+      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS running_country_revenue
+  FROM daily;
+  ```
+
+  **One-liner:** `PARTITION BY` on a low-cardinality key on a huge fact forces giant per-key sorts/shuffles—filter, `GROUP BY`, then window if you need order within the group.
+
+  **PS:**  
+  Cardinality is how many distinct values a column (or key) takes in your data.
 
 ---
 
@@ -204,10 +254,30 @@ Mixing **default frame** with `ORDER BY` in aggregates uses `RANGE UNBOUNDED PRE
 ### Interview questions
 
 **1. How do you dedupe raw events with SQL windows?**  
-**Answer:** `ROW_NUMBER() OVER (PARTITION BY business_key ORDER BY ingested_at DESC) AS rn` then filter `rn = 1`, or PostgreSQL `DISTINCT ON (key) … ORDER BY key, ingested_at DESC`. Tie-break with a unique column so results are deterministic.
+**Answer:** Rank rows per business key with `ROW_NUMBER`, keep `rn = 1` (latest by your `ORDER BY`). PostgreSQL alternative: `DISTINCT ON (key) … ORDER BY key, ingested_at DESC`. Add a unique tie-breaker in `ORDER BY` when timestamps can tie.
+
+```sql
+WITH deduplicated AS (
+    SELECT
+        *,
+        ROW_NUMBER() OVER (  -- assigns a unique sequence number to each row
+            PARTITION BY event_id   -- groups duplicate records
+            ORDER BY event_time DESC   -- decides which record to retain
+        ) AS rn
+    FROM raw_events
+)
+SELECT
+    event_id,
+    user_id,
+    event_name,
+    event_time
+FROM deduplicated
+WHERE rn = 1;   -- keeps only one record per group
+```
 
 **2. `ROW_NUMBER` vs `RANK` vs `DENSE_RANK`—when does it matter in pipelines?**  
-**Answer:** `ROW_NUMBER`: exactly one winner per partition (dedupe, pick latest). `RANK`/`DENSE_RANK`: ties get same rank—use for leaderboard/reporting, not unique row selection.
+**Answer:** `ROW_NUMBER`: exactly one winner per partition (dedupe, pick latest). `RANK` / `DENSE_RANK`: ties get the same rank—use for leaderboard/reporting, not unique row selection. **`RANK`** skips numbers after ties (1, 1, 3); **`DENSE_RANK`** does not (1, 1, 2).  
+**Pipeline rule of thumb:** Both (`RANK` / `DENSE_RANK`) are for “who’s in the top N / reporting ties”—not for dedupe. Use `DENSE_RANK` when you care about a compact “position band” (e.g. top 3 dense ranks always mean three distinct rank values); use `RANK` when you want ranks to reflect competition-style numbering (two golds → no silver at rank 2). For picking exactly one row, use `ROW_NUMBER`.
 
 **3. What does `LAG`/`LEAD` enable without self-joins?**  
 **Answer:** Session gaps, event sequences, time-between-events, comparing to previous row in partition—common for funnel and SLA metrics.
